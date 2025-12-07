@@ -1,0 +1,168 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  user
+  tenant
+  admin
+}
+
+enum ModifierType {
+  percent
+  nominal
+}
+
+
+model User {
+  id            Int        @id @default(autoincrement())
+  name          String
+  email         String     @unique
+  password_hash String?
+  role          UserRole
+  verified      Boolean    @default(false)
+  profile_pic   String?
+  created_at    DateTime   @default(now())
+
+  properties    Property[] @relation("TenantProperties")
+  reviews       Review[]
+  orders        Order[]
+
+  email_verifications EmailVerification[]
+  password_resets     PasswordReset[]
+}
+
+model EmailVerification {
+  id         Int       @id @default(autoincrement())
+  token      String    @unique
+  expires_at DateTime
+  used       Boolean   @default(false)
+  created_at DateTime  @default(now())
+
+  user_id Int
+  user    User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model PasswordReset {
+  id         Int       @id @default(autoincrement())
+  token      String    @unique
+  expires_at DateTime
+  used       Boolean   @default(false)
+  created_at DateTime  @default(now())
+
+  user_id Int
+  user    User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model PropertyCategory {
+  id          Int        @id @default(autoincrement())
+  name        String     @unique
+  description String?
+
+  properties  Property[]
+}
+
+model Property {
+  id          Int        @id @default(autoincrement())
+  name        String
+  description String?
+  city        String?
+  province    String?
+  address     String?
+  images      String[]   // ARRAY OF IMAGE URLS
+  created_at  DateTime   @default(now())
+
+  tenant_id   Int
+  category_id Int?
+
+  tenant      User              @relation("TenantProperties", fields: [tenant_id], references: [id], onDelete: Cascade)
+  category    PropertyCategory? @relation(fields: [category_id], references: [id])
+  rooms       Room[]
+  reviews     Review[]
+}
+
+model Room {
+  id          Int        @id @default(autoincrement())
+  name        String
+  price_base  Decimal
+  capacity    Int        @default(1)
+  description String?
+  images      String[]   // ARRAY OF IMAGE URLS
+
+  property_id Int
+  property    Property   @relation(fields: [property_id], references: [id], onDelete: Cascade)
+
+  peak_rates  PeakRate[]
+  orders      Order[]
+}
+
+model PeakRate {
+  id               Int          @id @default(autoincrement())
+  start_date       DateTime
+  end_date         DateTime
+  modifier_type    ModifierType
+  modifier_value   Decimal
+  apply_to_all_dates Boolean    @default(true)
+  created_at       DateTime     @default(now())
+
+  room_id Int
+  room    Room         @relation(fields: [room_id], references: [id], onDelete: Cascade)
+}
+
+model Order {
+  id               Int       @id @default(autoincrement())
+  start_date       DateTime
+  end_date         DateTime
+  total_price      Decimal
+  status           String
+  created_at       DateTime  @default(now())
+  payment_proof    String?
+  payment_deadline DateTime?
+
+  user_id Int?
+  room_id Int?
+
+  user   User?  @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  room   Room?  @relation(fields: [room_id], references: [id], onDelete: SetNull)
+
+  payments Payment[]
+  review   Review?
+}
+
+model Payment {
+  id         Int       @id @default(autoincrement())
+  amount     Decimal
+  method     String?
+  paid_at    DateTime?
+  created_at DateTime  @default(now())
+
+  order_id Int
+  order    Order      @relation(fields: [order_id], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id          Int       @id @default(autoincrement())
+  rating      Int
+  comment     String?
+  created_at  DateTime  @default(now())
+
+  user_id     Int?
+  property_id Int
+  order_id    Int?      @unique
+
+  user     User?    @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  property Property @relation(fields: [property_id], references: [id], onDelete: Cascade)
+  order    Order?   @relation(fields: [order_id], references: [id], onDelete: SetNull)
+}
